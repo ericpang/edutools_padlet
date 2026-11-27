@@ -7,6 +7,10 @@ import {
   createSection, updateSection, deleteSection, subscribeSections,
 } from "./rooms.js";
 import { el, escapeHtml, showModal, closeModal, toast, formatRelativeTime, fileToDataUrl } from "./ui.js";
+import {
+  buildRoomJoinUrl, renderQrSvg, renderQrPngDataUrl,
+  extractRoomCodeFromQr, decodeQrFromCanvas, decodeQrFromImageFile,
+} from "./qr.js";
 
 const state = {
   user: null,
@@ -28,12 +32,14 @@ const state = {
 boot();
 
 function boot() {
-  state.roomId = new URLSearchParams(location.search).get("room");
+  const rawRoom = new URLSearchParams(location.search).get("room");
+  state.roomId = rawRoom ? rawRoom.trim().toUpperCase() : null;
   applyTheme();
   wireToolbar();
   wireFab();
   wireOnlineStatus();
   document.getElementById("board-title-edit").onclick = openRoomTitleEditor;
+  document.getElementById("room-qr").onclick = () => openRoomQrModal(state.roomId, state.room && state.room.title);
   document.getElementById("announcement-edit").onclick = openAnnouncementEditor;
   document.getElementById("exit-room").onclick = exitRoom;
   onAuthChange(handleAuthChange);
@@ -122,6 +128,7 @@ function setRoomInURL(code) {
 
 function handleAuthChange(user) {
   state.user = user;
+  if (state._joiningRoom) return;
   teardownRoom();
   renderUserArea();
   wireOnlineStatus();
@@ -211,6 +218,7 @@ function showInRoomShell() {
   if (refreshBtn) refreshBtn.hidden = false;
   document.getElementById("announcement").classList.remove("hidden");
   document.getElementById("board-title-edit").hidden = false;
+  document.getElementById("room-qr").hidden = false;
   document.getElementById("exit-room").hidden = false;
   const board = document.getElementById("board");
   board.classList.remove("board-landing");
@@ -224,6 +232,7 @@ function showLanding() {
   if (refreshBtn) refreshBtn.hidden = true;
   document.getElementById("announcement").classList.add("hidden");
   document.getElementById("board-title-edit").hidden = true;
+  document.getElementById("room-qr").hidden = true;
   document.getElementById("exit-room").hidden = true;
   document.getElementById("board-title").textContent = "Class Confetti";
   document.getElementById("board").classList.add("board-landing");
@@ -235,6 +244,7 @@ function showJoinPrompt(code) {
   document.getElementById("fab").hidden = true;
   document.getElementById("announcement").classList.add("hidden");
   document.getElementById("board-title-edit").hidden = true;
+  document.getElementById("room-qr").hidden = true;
   document.getElementById("exit-room").hidden = true;
   document.getElementById("board-title").textContent = "Join classroom " + code;
   document.getElementById("board").classList.add("board-landing");
@@ -321,6 +331,14 @@ function renderLanding() {
             renderUserArea();
             enterRoom();
           }}, "Open"),
+          el("button", {
+            class: "btn-ghost recent-qr",
+            title: "Show QR code",
+            onclick: (e) => {
+              e.stopPropagation();
+              openRoomQrModal(r.code, r.title);
+            },
+          }, "📱"),
         ];
         if (r.role === "trainer") {
           actions.push(el("button", {
@@ -382,6 +400,14 @@ function renderLanding() {
             showJoinPrompt(r.code);
           }
         }}, "Open"),
+        el("button", {
+          class: "btn-ghost recent-qr",
+          title: "Show QR code",
+          onclick: (e) => {
+            e.stopPropagation();
+            openRoomQrModal(r.code, r.title);
+          },
+        }, "📱"),
         el("button", { class: "btn-ghost recent-remove", title: "Remove from list", onclick: (e) => {
           e.stopPropagation();
           removeRecentRoom(r.code);
@@ -403,43 +429,73 @@ function renderLanding() {
     if (createBtn.disabled) return;
     createBtn.disabled = true;
     createBtn.textContent = "Creating…";
+    state._joiningRoom = true;
     try {
       const code = await createRoom(createNick.value);
+      state._joiningRoom = false;
       state.roomId = code;
       setRoomInURL(code);
       saveRecentRoom(code, "");
       toast("Classroom created", "success");
       renderUserArea();
+      wireOnlineStatus();
       enterRoom();
     } catch (e) {
+      state._joiningRoom = false;
+      renderUserArea();
+      wireOnlineStatus();
       toast("Could not create: " + (e.message || e.code), "error");
       createBtn.disabled = false;
       createBtn.textContent = "Create classroom";
     }
   }}, "Create classroom");
+  createNick.addEventListener("keydown", (e) => { if (e.key === "Enter") createBtn.click(); });
 
   const joinNick = el("input", { type: "text", placeholder: "Your name" });
   if (signedIn) joinNick.value = displayNameOf(state.user);
   const joinCode = el("input", { type: "text", placeholder: "Classroom code (e.g. ABC123)", maxlength: 6, style: "text-transform: uppercase;" });
   joinCode.addEventListener("input", () => { joinCode.value = joinCode.value.toUpperCase(); });
-  const joinBtn = el("button", { class: "btn", onclick: async () => {
+  const joinWithCode = async (rawCode) => {
     if (joinBtn.disabled) return;
     joinBtn.disabled = true;
     joinBtn.textContent = "Joining…";
+    state._joiningRoom = true;
     try {
-      const code = await joinRoom(joinCode.value, joinNick.value);
+      const code = await joinRoom(rawCode, joinNick.value);
+      state._joiningRoom = false;
       state.roomId = code;
       setRoomInURL(code);
       saveRecentRoom(code, "");
       toast("Joined " + code, "success");
       renderUserArea();
+      wireOnlineStatus();
       enterRoom();
     } catch (e) {
+      state._joiningRoom = false;
+      renderUserArea();
+      wireOnlineStatus();
       toast(e.message || "Could not join", "error");
       joinBtn.disabled = false;
       joinBtn.textContent = "Join classroom";
     }
-  }}, "Join classroom");
+  };
+  const joinBtn = el("button", { class: "btn", onclick: () => joinWithCode(joinCode.value) }, "Join classroom");
+  const scanQrBtn = el("button", {
+    type: "button",
+    class: "btn btn-secondary",
+    onclick: () => openQrScannerModal((scannedCode) => {
+      joinCode.value = scannedCode;
+      if (state.user || joinNick.value.trim()) {
+        joinWithCode(scannedCode);
+      } else {
+        state.roomId = scannedCode;
+        setRoomInURL(scannedCode);
+        showJoinPrompt(scannedCode);
+      }
+    }),
+  }, "📷 Scan QR");
+  joinNick.addEventListener("keydown", (e) => { if (e.key === "Enter") joinBtn.click(); });
+  joinCode.addEventListener("keydown", (e) => { if (e.key === "Enter") joinBtn.click(); });
 
   const card = el("div", { class: "landing" },
     el("div", { class: "landing-card" },
@@ -450,10 +506,10 @@ function renderLanding() {
     ),
     el("div", { class: "landing-card" },
       el("h2", null, "Join an existing classroom"),
-      el("p", { class: "landing-hint" }, "Got a code from your trainer? Type it in."),
+      el("p", { class: "landing-hint" }, "Scan your trainer's QR code or enter the 6-character classroom code."),
       el("label", null, "Your name"), joinNick,
       el("label", null, "Classroom code"), joinCode,
-      el("div", { class: "landing-actions" }, joinBtn),
+      el("div", { class: "landing-actions" }, joinBtn, scanQrBtn),
     ),
   );
   board.append(card);
@@ -467,15 +523,27 @@ function renderJoinForm(code) {
     if (goBtn.disabled) return;
     goBtn.disabled = true;
     goBtn.textContent = "Joining…";
+    state._joiningRoom = true;
     try {
-      await joinRoom(code, nick.value);
-      // handleAuthChange will fire and route into enterRoom
+      const cleanCode = await joinRoom(code, nick.value);
+      state._joiningRoom = false;
+      state.roomId = cleanCode;
+      setRoomInURL(cleanCode);
+      saveRecentRoom(cleanCode, "");
+      toast("Joined " + cleanCode, "success");
+      renderUserArea();
+      wireOnlineStatus();
+      enterRoom();
     } catch (e) {
+      state._joiningRoom = false;
+      renderUserArea();
+      wireOnlineStatus();
       toast(e.message || "Could not join", "error");
       goBtn.disabled = false;
       goBtn.textContent = "Join classroom";
     }
   }}, "Join classroom");
+  nick.addEventListener("keydown", (e) => { if (e.key === "Enter") goBtn.click(); });
   const back = el("button", { class: "btn btn-secondary", onclick: () => {
     state.roomId = null;
     setRoomInURL(null);
@@ -499,7 +567,213 @@ function renderHeaderForRoom() {
   titleEl.innerHTML = "";
   const titleText = (state.room && state.room.title) || "Untitled Classroom";
   titleEl.append(document.createTextNode(titleText));
-  titleEl.append(el("span", { class: "room-code" }, state.roomId));
+  titleEl.append(el("button", {
+    type: "button",
+    class: "room-code",
+    title: "Show QR code to join this classroom",
+    onclick: () => openRoomQrModal(state.roomId, state.room && state.room.title),
+  }, state.roomId));
+}
+
+function openRoomQrModal(roomCode, roomTitle) {
+  if (!roomCode) return;
+  const cleanCode = String(roomCode).trim().toUpperCase();
+  const joinUrl = buildRoomJoinUrl(cleanCode);
+  const displayTitle = (roomTitle && roomTitle.trim()) || "Untitled Classroom";
+  const isLocalhost = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+
+  const qrSvg = renderQrSvg(joinUrl, {
+    label: `QR code to join classroom ${cleanCode}`,
+  });
+  qrSvg.classList.add("qr-svg");
+
+  const copyBtn = el("button", {
+    type: "button",
+    class: "btn",
+    onclick: async () => {
+      try {
+        await navigator.clipboard.writeText(joinUrl);
+        toast("Join link copied", "success");
+      } catch {
+        const tmp = el("textarea", { style: "position:fixed;opacity:0;" }, joinUrl);
+        document.body.append(tmp);
+        tmp.select();
+        document.execCommand("copy");
+        tmp.remove();
+        toast("Join link copied", "success");
+      }
+    },
+  }, "🔗 Copy link");
+
+  const downloadBtn = el("button", {
+    type: "button",
+    class: "btn btn-secondary",
+    onclick: () => {
+      const pngUrl = renderQrPngDataUrl(joinUrl, { scale: 14 });
+      const a = el("a", {
+        href: pngUrl,
+        download: `classroom-${cleanCode}-qr.png`,
+      });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      toast("QR code downloaded", "success");
+    },
+  }, "⬇️ Save PNG");
+
+  const node = el("div", { class: "qr-modal-body" },
+    el("button", { type: "button", class: "modal-close-btn", title: "Close", onclick: closeModal }, "×"),
+    el("h2", null, "Join with QR code"),
+    el("p", { class: "qr-room-name" }, displayTitle),
+    el("div", { class: "qr-card" },
+      qrSvg,
+      el("div", { class: "qr-code-badge" },
+        el("span", { class: "qr-code-label" }, "CODE"),
+        el("strong", { class: "qr-code-value" }, cleanCode),
+      ),
+    ),
+    el("p", { class: "qr-instructions" }, "Students can point their phone or tablet camera at this QR code to open the classroom directly — no URL typing needed."),
+    el("div", { class: "qr-url-box", title: joinUrl }, joinUrl),
+    isLocalhost ? el("p", { class: "qr-localhost-note" },
+      "Heads-up: this page is open on localhost, which other devices can't reach. Open Class Confetti using your deployed URL or your computer's Wi-Fi IP address before projecting.",
+    ) : null,
+    el("div", { class: "modal-actions qr-modal-actions" },
+      copyBtn,
+      downloadBtn,
+      el("button", { type: "button", class: "btn btn-secondary", onclick: closeModal }, "Done"),
+    ),
+  );
+  showModal(node);
+}
+
+function openQrScannerModal(onCode) {
+  let stopped = false;
+  let stream = null;
+  let timerId = null;
+
+  const video = el("video", {
+    class: "qr-scanner-video",
+    autoplay: true,
+    muted: true,
+    playsinline: true,
+  });
+  const statusEl = el("div", { class: "qr-scanner-status" }, "Starting camera…");
+  const fileInput = el("input", { type: "file", accept: "image/*", hidden: true });
+
+  const stopCamera = () => {
+    stopped = true;
+    if (timerId) { clearTimeout(timerId); timerId = null; }
+    if (stream) {
+      for (const track of stream.getTracks()) track.stop();
+      stream = null;
+    }
+    video.srcObject = null;
+  };
+
+  const handleDecoded = (rawText) => {
+    const code = extractRoomCodeFromQr(rawText);
+    if (!code) {
+      statusEl.textContent = "That QR code isn't a classroom link — keep scanning…";
+      return false;
+    }
+    stopCamera();
+    closeModal();
+    toast("Scanned classroom " + code, "success");
+    if (onCode) onCode(code);
+    return true;
+  };
+
+  fileInput.addEventListener("change", async () => {
+    const f = fileInput.files && fileInput.files[0];
+    fileInput.value = "";
+    if (!f) return;
+    statusEl.textContent = "Reading QR image…";
+    try {
+      const raw = await decodeQrFromImageFile(f);
+      if (!raw) {
+        toast("No QR code found in that image", "error");
+        statusEl.textContent = stream ? "Point your camera at the QR code…" : "Pick a clearer QR code image.";
+        return;
+      }
+      if (!handleDecoded(raw)) {
+        toast("That QR code doesn't contain a classroom code", "error");
+      }
+    } catch (e) {
+      toast("Could not read QR image: " + (e.message || "unknown error"), "error");
+    }
+  });
+
+  const node = el("div", { class: "qr-scanner-modal" },
+    el("button", { type: "button", class: "modal-close-btn", title: "Close", onclick: () => { stopCamera(); closeModal(); } }, "×"),
+    el("h2", null, "Scan classroom QR"),
+    el("p", { class: "landing-hint" }, "Point your device camera at the trainer's classroom QR code."),
+    el("div", { class: "qr-scanner-stage" },
+      video,
+      el("div", { class: "qr-scanner-reticle", "aria-hidden": "true" }),
+    ),
+    statusEl,
+    fileInput,
+    el("div", { class: "modal-actions between qr-scanner-actions" },
+      el("button", { type: "button", class: "btn btn-secondary", onclick: () => fileInput.click() }, "🖼️ Scan from image"),
+      el("button", { type: "button", class: "btn btn-secondary", onclick: () => { stopCamera(); closeModal(); } }, "Cancel"),
+    ),
+  );
+
+  showModal(node);
+
+  // Tear down camera tracks however the modal closes (Escape, backdrop click, etc.)
+  const root = document.getElementById("modal-root");
+  const observer = new MutationObserver(() => {
+    if (!root.contains(node)) {
+      stopCamera();
+      observer.disconnect();
+    }
+  });
+  observer.observe(root, { childList: true });
+
+  // Start live camera feed + periodic frame decode
+  (async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      statusEl.textContent = "Camera access isn't supported in this browser — use \"Scan from image\" below.";
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+      if (stopped) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      statusEl.textContent = "Scanning for classroom QR code…";
+
+      const scratch = document.createElement("canvas");
+      const ctx = scratch.getContext("2d", { willReadFrequently: true });
+
+      const tick = async () => {
+        if (stopped) return;
+        if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+          const maxW = 720;
+          const scale = Math.min(1, maxW / video.videoWidth);
+          scratch.width = Math.round(video.videoWidth * scale);
+          scratch.height = Math.round(video.videoHeight * scale);
+          ctx.drawImage(video, 0, 0, scratch.width, scratch.height);
+          try {
+            const raw = await decodeQrFromCanvas(scratch);
+            if (raw && !stopped && handleDecoded(raw)) return;
+          } catch {}
+        }
+        if (!stopped) timerId = setTimeout(tick, 200);
+      };
+      timerId = setTimeout(tick, 250);
+    } catch {
+      if (stopped) return;
+      statusEl.textContent = "Couldn't access camera (check browser permissions), or use \"Scan from image\" below.";
+    }
+  })();
 }
 
 function renderUserArea() {

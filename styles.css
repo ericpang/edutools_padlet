@@ -67,6 +67,10 @@
   --success: #14b88a;
   --danger: #c8203c;
 
+  /* QR sticker colours — kept high-contrast light in both themes so cameras scan reliably */
+  --qr-bg: #ffffff;
+  --qr-fg: #1b1336;
+
   --shadow: 3px 3px 0 var(--hard-shadow);
   --shadow-lg: 6px 6px 0 var(--hard-shadow);
   --shadow-card: 3px 3px 0 var(--hard-shadow);
@@ -263,6 +267,25 @@ a:hover { color: var(--accent-hover); text-decoration: underline wavy var(--cora
   background: var(--c4);
   color: var(--ink);
   transform: translateX(-3px);
+}
+.btn-ghost.room-qr-btn {
+  background: var(--c3);
+  border: 2px solid var(--outline);
+  color: var(--ink);
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  flex-shrink: 0;
+  box-shadow: 0 2px 0 var(--hard-shadow);
+  transition: transform 0.15s var(--bounce), background 0.15s, box-shadow 0.15s;
+}
+.btn-ghost.room-qr-btn:hover {
+  background: var(--sun);
+  color: var(--ink);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 0 var(--hard-shadow);
 }
 
 .online-status {
@@ -1586,6 +1609,12 @@ a:hover { color: var(--accent-hover); text-decoration: underline wavy var(--cora
   border-radius: 999px;
   text-shadow: none;
   vertical-align: middle;
+  cursor: pointer;
+  transition: transform 0.15s var(--bounce), background 0.15s;
+}
+.room-code:hover {
+  background: var(--c3);
+  transform: scale(1.06) rotate(-2deg);
 }
 
 /* Sign-in panel — top of landing */
@@ -1705,6 +1734,141 @@ a:hover { color: var(--accent-hover); text-decoration: underline wavy var(--cora
   transition: background 0.15s, color 0.15s, transform 0.2s var(--bounce);
 }
 .recent-delete:hover { background: var(--c2-soft); color: var(--danger); transform: rotate(-10deg) scale(1.1); }
+.recent-qr {
+  font-size: 17px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  color: var(--foreground);
+  transition: background 0.15s, transform 0.2s var(--bounce);
+}
+.recent-qr:hover { background: var(--c3-soft); transform: scale(1.12) rotate(-6deg); }
+
+/* ============================================
+   QR Code Share & Scanner Modals
+   ============================================ */
+.qr-modal-body { text-align: center; }
+.qr-modal-body h2 { margin-bottom: 4px; }
+.qr-room-name {
+  margin: 0 0 18px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.qr-card {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 18px 14px;
+  background: var(--qr-bg);
+  color: var(--qr-fg);
+  border: 3px solid var(--outline);
+  border-radius: 24px;
+  box-shadow: var(--shadow-lg);
+  margin: 0 auto 16px;
+}
+.qr-svg {
+  width: min(260px, 68vw);
+  height: min(260px, 68vw);
+  display: block;
+  border-radius: 10px;
+}
+.qr-code-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--sun);
+  color: var(--ink);
+  border: 2px solid var(--outline);
+  border-radius: 999px;
+  padding: 4px 16px;
+  box-shadow: 0 2px 0 var(--hard-shadow);
+}
+.qr-code-label {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  opacity: 0.8;
+}
+.qr-code-value {
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+.qr-instructions {
+  margin: 0 auto 12px;
+  max-width: 420px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground-soft);
+  line-height: 1.5;
+}
+.qr-url-box {
+  background: var(--surface-2);
+  border: 2px dashed var(--border-strong);
+  border-radius: 14px;
+  padding: 8px 14px;
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--foreground-soft);
+  word-break: break-all;
+  user-select: all;
+}
+.qr-localhost-note {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  background: var(--c2-soft);
+  border: 2px solid var(--edge);
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--foreground);
+  text-align: left;
+}
+.qr-modal-actions {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.qr-scanner-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 320px;
+  background: #0d0820;
+  border: 3px solid var(--edge);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.qr-scanner-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.qr-scanner-reticle {
+  position: absolute;
+  inset: 16%;
+  border: 3px dashed var(--sun);
+  border-radius: 20px;
+  box-shadow: 0 0 0 999px rgba(13, 8, 32, 0.32);
+  pointer-events: none;
+}
+.qr-scanner-status {
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+  text-align: center;
+}
+.qr-scanner-actions {
+  flex-wrap: wrap;
+}
 
 /* ============================================
    Animations
@@ -1744,10 +1908,11 @@ a:hover { color: var(--accent-hover); text-decoration: underline wavy var(--cora
 @media (max-width: 640px) {
   /* The header wraps into 3 rows on a phone, too tall to keep stuck to the top */
   .app-header { position: static; padding: 10px 16px; row-gap: 8px; }
-  /* Row 1: back + edit buttons. Row 2: the full-width title. Row 3: status + user. */
+  /* Row 1: back + edit/QR buttons. Row 2: the full-width title. Row 3: status + user. */
   .header-row-main { flex-basis: 100%; flex-wrap: wrap; }
-  .exit-room-btn { order: 1; }
-  #board-title-edit { order: 2; margin-left: auto; }
+  .exit-room-btn { order: 1; margin-right: auto; }
+  #board-title-edit { order: 2; }
+  .room-qr-btn { order: 2; }
   .app-header h1 { order: 3; flex: 1 1 100%; font-size: 22px; white-space: normal; overflow-wrap: anywhere; }
   .header-row-controls { width: 100%; justify-content: space-between; }
   .announcement { padding: 10px 16px; }

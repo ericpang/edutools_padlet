@@ -35,6 +35,7 @@ Single-page collaborative board with multiple classrooms ("rooms"). The data mod
 - `rooms.js` — classrooms, memberships, sections, `isTrainer`.
 - `posts.js`, `comments.js` — each owns one Firestore concern and exports `subscribeX(cb)` returning an unsubscribe function, plus mutation helpers. These modules never touch the DOM.
 - `ui.js` — DOM helpers (`el`, `showModal`, `closeModal`, `toast`, `formatRelativeTime`). No app state.
+- `qr.js` — pure client-side QR code generator (`encodeQrMatrix`, `renderQrSvg`, `renderQrPngDataUrl`, `buildRoomJoinUrl`) and QR scanner (`extractRoomCodeFromQr`, `decodeQrFromCanvas`, `decodeQrFromImageFile` using `BarcodeDetector` with a lazy-loaded `jsQR` fallback). No app state.
 - `admin.js` — `exportCSV(posts)`. Currently unused (the toolbar button was removed).
 - `main.js` — the only module that imports from everything else. Owns the `state` object, wires DOM events, renders, and calls `subscribeX` to drive renders.
 

@@ -19,7 +19,7 @@ Plain HTML/CSS/JS · Firebase Auth + Firestore · No framework, no bundler
 
 ## What it does
 
-- **Classrooms.** A trainer creates a classroom and gets a 6-character code. Students join with the code or a `?room=CODE` link. Whoever creates a classroom is its *trainer*.
+- **Classrooms.** A trainer creates a classroom and gets a 6-character code plus a scannable **QR code**. Students join by pointing their device camera at the QR code (or using the built-in **Scan QR** option), entering the code, or opening a `?room=CODE` link. Whoever creates a classroom is its *trainer*.
 - **Guest or Google sign-in.** Guests just type a nickname. Trainers should sign in with Google so trainer access follows their account across devices.
 - **Colourful sections.** A board is a row of columns, with optional sub-sections. Anyone signed in can add a section. Authors drag their own posts between sections, and trainers reorder columns by dragging the header.
 - **Rich posts.** Subject, description, multiple images (shrunk in the browser), PDFs (rendered page by page) and links with previews, YouTube thumbnails and embedded players.
@@ -165,6 +165,7 @@ Comments are in `comments`, keyed to a post by `postId`. No composite indexes ar
 │   ├── comments.js
 │   ├── auth.js                # Guest + Google sign-in
 │   ├── firebase.js            # initializeApp + auth/db/storage singletons
+│   ├── qr.js                  # Client-side QR code generator + camera/image QR scanner
 │   ├── ui.js                  # DOM helpers, modal, toast
 │   ├── admin.js               # CSV export helper (currently unused)
 │   └── config.js              # GENERATED from .env, committed (public web config)
@@ -195,6 +196,3 @@ Open two windows side by side (one normal, one private).
 5. A edits the title and announcement. B sees them change live.
 6. Toggle the theme (🌓) in either window, then search and sort.
 
-## Credits
-
-Based on the classroom board by Tertiary Infotech Academy ([alfredang/padlet](https://github.com/alfredang/padlet)) and inspired by [Padlet](https://padlet.com/). Built with [Firebase](https://firebase.google.com/), [PDF.js](https://mozilla.github.io/pdf.js/), and the Fredoka and Nunito typefaces.
